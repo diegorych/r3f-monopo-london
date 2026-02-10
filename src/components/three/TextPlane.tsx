@@ -1,60 +1,42 @@
-import { VFC } from 'react';
-import * as THREE from 'three';
+import { useEffect, useState, VFC } from 'react';
 import { Plane } from '@react-three/drei';
-import { ThreeEvent, useFrame, useThree } from '@react-three/fiber';
-import { Drawer } from './drawer';
+import { useThree } from '@react-three/fiber';
+import { Drawer, type TextLine } from './drawer';
 
 type TextPlaneProps = {
-	text: [string, string]
-	vertexShader: string
-	fragmentShader: string
-}
+	lines: TextLine[];
+};
 
-export const TextPlane: VFC<TextPlaneProps> = props => {
-	const { text, vertexShader, fragmentShader } = props
+export const TextPlane: VFC<TextPlaneProps> = ({ lines }) => {
+	const [drawer, setDrawer] = useState<Drawer | null>(null);
+	const { aspect } = useThree(({ viewport }) => viewport);
 
-	const drawer = new Drawer(text[0], text[1])
-	drawer.draw()
+	useEffect(() => {
+		const base = process.env.PUBLIC_URL || '';
+		const fontUrl = `${base}/assets/fonts/ClashDisplay-Variable.ttf`;
 
-	const { aspect } = useThree(({ viewport }) => viewport)
+		const loadFonts = async () => {
+			const clash = new FontFace('Clash Display', `url(${fontUrl})`);
+			await clash.load();
+			document.fonts.add(clash);
+			await document.fonts.ready;
+			const dpr = Math.min(window.devicePixelRatio || 1, 3);
+			const d = new Drawer(lines, dpr);
+			d.draw();
+			d.texture.needsUpdate = true;
+			setDrawer(d);
+		};
 
-	const shader: THREE.Shader = {
-		uniforms: {
-			u_texture: { value: drawer.texture },
-			u_mouse: { value: new THREE.Vector2() },
-			u_aspect: { value: drawer.aspect },
-			u_enable: { value: false }
-		},
-		vertexShader,
-		fragmentShader
-	}
+		loadFonts();
+	}, [lines]);
 
-	const target = new THREE.Vector2()
-	useFrame(() => {
-		shader.uniforms.u_mouse.value.lerp(target, 0.1)
-	})
-
-	const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
-		target.copy(e.uv!)
-	}
-
-	const handlePointerEnter = (e: ThreeEvent<PointerEvent>) => {
-		shader.uniforms.u_mouse.value.copy(e.uv!)
-		shader.uniforms.u_enable.value = true
-	}
-
-	const handlePointerLeave = () => {
-		shader.uniforms.u_enable.value = false
-	}
+	if (!drawer) return null;
 
 	return (
 		<Plane
 			args={[2.6, 2.6 / drawer.aspect]}
-			scale={[1 / aspect, 1, 1]}
-			onPointerMove={handlePointerMove}
-			onPointerEnter={handlePointerEnter}
-			onPointerLeave={handlePointerLeave}>
-			<shaderMaterial args={[shader]} transparent />
+			scale={[1 / aspect, 1, 1]}>
+			<meshBasicMaterial map={drawer.texture} transparent />
 		</Plane>
-	)
-}
+	);
+};
